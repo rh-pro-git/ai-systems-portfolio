@@ -70,8 +70,9 @@ the page renders them with a button; the button calls a separate service that
 holds a bearer the assistant does not have. The broker's route table is the
 allowlist, and bearers are split by route: the assistant's can only search;
 the page's can enqueue, stop, and approve or discard a file that is being held
-for review. No route deletes anything in the collection, takes a URL, or
-passes anything to the guest beyond fixed fields.
+for review. No route exists to remove a file from the collection, to fetch a
+URL, or to pass anything to the guest beyond fixed fields; a request for
+something already in the collection is refused when it is queued.
 
 **Secrets live only on the worker.** The external-service credentials and the
 tunnel key are files owned by the service account on the workstation's
@@ -91,7 +92,8 @@ hard link, no FIFO) with the right magic bytes and a plausible size are copied
 out, plus the job's small request record under its own format check; the rest
 of the directory is wiped. Measured facts (real dimensions, duration,
 decodability) are judged against what was asked for — a mislabelled file
-fails, a duration that differs from the expected one is held for a human.
+fails; a single file whose duration differs from the expected one is held for
+a human, and for a numbered set the difference is reported, not held.
 
 **Fail closed on the host side too.** Before starting a session the broker
 tries to open a connection to the internet from its own process. If that
