@@ -15,7 +15,7 @@ Silicon workstation, with read-only tools and a rule that the model only
 collection of large files. The next capability it needed was to retrieve
 items on request: work that means pulling archives of untrusted origin from
 an external service, unpacking and inspecting them with tools that have their
-own history of parser CVEs, and handing one verified file to the collection.
+own history of parser CVEs, and handing only verified files to the collection.
 
 That is exactly the work you do not want running on the host that holds the
 collection, the model, and everything else.
@@ -31,7 +31,8 @@ Three requirements pulled in different directions:
    descriptions), so prompt injection is assumed. Whatever limits the damage
    has to be what the tools can *reach*, not a rule in the prompt.
 3. **Credentials for the external services must never touch the host the
-   agent runs on**, and nothing but the one verified file may leave the VM.
+   agent runs on**, and nothing may leave the VM except what was asked for,
+   verified.
 
 And a practical one: a coding agent (Claude Code) would build it, but could
 not run anything as root on the workstation. Every privileged step had to be
@@ -67,24 +68,28 @@ key.
 **The model has no verb that acts.** The assistant's tool returns candidates;
 the page renders them with a button; the button calls a separate service that
 holds a bearer the assistant does not have. The broker's route table is the
-allowlist, and bearers are split by route: the assistant's can only search,
-the page's can enqueue, approve and stop. There is no delete, no arbitrary
-URL, and no passthrough to the guest beyond fixed fields.
+allowlist, and bearers are split by route: the assistant's can only search;
+the page's can enqueue, stop, and approve or discard a file that is being held
+for review. No route deletes anything in the collection, takes a URL, or
+passes anything to the guest beyond fixed fields.
 
 **Secrets live only on the worker.** The external-service credentials and the
 tunnel key are files owned by the service account on the workstation's
 internal disk, entered by the operator through a prompt that never echoes.
-The host running the agent holds two bearer tokens and nothing else. The
-worst case for a compromised guest is those credentials, which rotate; nothing
-else is reachable from inside.
+The host running the agent holds its bearer tokens for the broker and none of
+these credentials. The worst case for a compromised guest is those
+credentials, which rotate; nothing else is reachable from inside.
 
 **An exit gate that runs after the VM is gone.** The guest remuxes the result
 into a fresh container (streams only, no attachments), then writes it to the
 single shared directory. Only after the VM is deleted does the host look at
 that directory, and it trusts nothing in it: names come from the confirmed
-request, never from the guest; only a plain file (no symlink, no hard link,
-no FIFO) with the right magic bytes and a plausible size is copied out; the
-rest of the directory is wiped. Measured facts (real dimensions, duration,
+request, never from the guest; a request for a numbered set yields one file
+per part, and for naming the only thing taken from the guest is which part
+numbers exist, accepted as bounded integers; only plain files (no symlink, no
+hard link, no FIFO) with the right magic bytes and a plausible size are copied
+out, plus the job's small request record under its own format check; the rest
+of the directory is wiped. Measured facts (real dimensions, duration,
 decodability) are judged against what was asked for — a mislabelled file
 fails, a duration that differs from the expected one is held for a human.
 
