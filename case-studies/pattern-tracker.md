@@ -2,8 +2,8 @@
 
 *A self-hosted row-by-row pattern tracker with server-side sync, size-aware
 instructions and a full undo history — where a language model drafts the
-tracker but never publishes it, and an external model review found the one
-claim the docs got wrong.*
+tracker but never publishes it. Built with a coding agent, then reviewed by a
+second model whose findings were verified, not trusted.*
 
 **Timeline:** November 2026 · **Stack:** Python (stdlib), vanilla JavaScript, systemd sandboxing, a local Qwen model, Claude CLI · **Status:** running
 
@@ -46,7 +46,7 @@ The first version synced well but had three gaps that showed up in real use:
  any device ── HTTPS (private network) ──► reverse proxy ──► socket unit (owns the port)
                                                                 │ fd passed in
                                                                 ▼
-                                tracker service (no network namespace but loopback)
+                                tracker service (own network namespace, loopback only)
                                  ├─ patterns/<slug>.json            read, validated on change
                                  ├─ progress/<slug>.json            versioned, atomic writes
                                  ├─ progress/history/<slug>.jsonl   state before each change
@@ -95,7 +95,13 @@ var NUMV = "(?:\\d+(?:\\.\\d+)?(?:\\s\\d\\/\\d)?[½¼¾]?|[½¼¾])",
     NUM  = "(?:" + NUMV + "|[–—-])";
 var SIZE_LIST = new RegExp("(" + NUM + ")\\s?\\((\\s*" + NUM +
                            "(?:\\s*[,–-]\\s*" + NUM + ")+\\s*)\\)", "g");
-// ...accept the match only if 1 + list length === number of sizes
+
+// split by position: commas if present, else dashes; a dash list with an empty
+// slot ("48-–-56") is ambiguous, so the whole list is left as printed
+var vals = [first].concat(rest.split(rest.indexOf(",") >= 0 ? "," : /[–-]/))
+                  .map(function (x) { return x.trim(); });
+if (!vals.every(function (x) { return NUM_ONE.test(x); })) return all;
+return vals.length === sizes ? bold(vals[chosen]) : all;   // one value per size, or nothing
 ```
 
 It covers comma lists and the dash style some designers use
@@ -186,8 +192,9 @@ Round two also went after the roadmap itself: several done-when checks would
 have passed without the fix working (a "stale client gets 409" test that never
 held the archived version; a publish test whose temp file would fail the
 validator's own slug rule). Every roadmap item now has a behavioural check.
-Two rounds, 43 findings, one reproduced P0, one of my own verdicts overturned
-— and nothing accepted or rejected without reading the code.
+Two rounds, 43 findings, one reproduced P0, one of the coding agent's own
+verdicts overturned — and nothing accepted or rejected without reading the
+code.
 
 ## Outcome
 
@@ -195,8 +202,8 @@ Two rounds, 43 findings, one reproduced P0, one of my own verdicts overturned
   outbound network at the kernel level and can write only to its data
   directories.
 - Size-aware text with zero changes to stored pattern files.
-- Every meaningful change is recoverable from History, including the restore
-  itself.
+- Every change after a pattern's first save is recoverable from History,
+  including the restore itself.
 - A roadmap from the review, P0 to P3, each item with a check that fails if
   the fix does not work.
 
@@ -208,8 +215,8 @@ membership of the private network.
 
 ## Retrospective
 
-The most valuable lines in the review were the ones that broke sentences in
-my own writing — once in the architecture doc, once in my reply to the
-reviewer. Writing the architecture down in falsifiable terms — "a bad file
+The most valuable lines in the review were the ones that broke sentences the
+coding agent had written with confidence — once in the architecture doc, once
+in its reply to the reviewer. Writing the architecture down in falsifiable terms — "a bad file
 never takes the site down" — is what let a second model, and then a
 two-line reproduction, prove it wrong. The next iteration starts there.
