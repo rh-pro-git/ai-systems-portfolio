@@ -18,6 +18,7 @@ real, running systems; the working repositories are private.
 | [Security an Agent Cannot Forget to Call](case-studies/structural-security.md) | Agent security · structural enforcement | 2026 |
 | [Documentation That Cannot Go Stale](case-studies/drift-gated-docs.md) | Operational rigor · agent context | 2026 |
 | [A Sandbox the Agent Can Use but Not Escape](case-studies/throwaway-vm-sandbox.md) | Per-session VMs · local LLM · structural boundaries | 2026 |
+| [Undo for a Knitting Pattern](case-studies/pattern-tracker.md) | Versioned sync and restore · model drafts, human publishes · verified external review | 2026 |
 
 ## Projects
 
