@@ -101,6 +101,22 @@ able to tell, without scrolling far:
 - Optionally a case study, when the project carries a design story worth
   telling on its own (the portfolio template applies).
 
+## 8. Site listing (rhill.io)
+
+A project that is listed on the site also carries:
+
+- `site.yaml` (slug, name, pitch, status, version, repo, themes, stack,
+  screenshots, the docs to publish, and an optional snapshot size budget).
+- `tools/seed_demo.py` with invented data only, and `tools/snapshot.py`, which
+  renders the real pages from a throwaway seeded database into static files.
+  It strips forms, adds the snapshot banner to every page, and writes a
+  `snapshot.json` manifest that records the source commit, the seed and a
+  sha256 for every file.
+
+The site repository's `PUBLISHING.md` is the contract: what a snapshot is,
+the guardrail table, and the gated import that is the only way content gets
+in. Tidelog is the reference project.
+
 ## Checklist (copy into the first-push PR or notes)
 
 ```
@@ -113,4 +129,5 @@ able to tell, without scrolling far:
 [ ] docs/architecture.md; .env.example; Dockerfile; LICENSE
 [ ] optional integrations hidden/503 when unconfigured
 [ ] portfolio README row added
+[ ] if listed on the site: site.yaml, seed_demo.py, snapshot.py; import passes
 ```
