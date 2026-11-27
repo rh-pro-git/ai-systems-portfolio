@@ -3,7 +3,9 @@
 *A self-hosted row-by-row pattern tracker with server-side sync, size-aware
 instructions and a full undo history — where a language model drafts the
 tracker but never publishes it. Built with a coding agent, then reviewed by a
-second model whose findings were verified, not trusted.*
+second model whose findings were verified, not trusted. A second iteration
+taught it pattern types, gave it an assistant that can propose edits it cannot
+make, and started logging where that assistant falls short.*
 
 **Timeline:** November 2026 · **Stack:** Python (stdlib), vanilla JavaScript, systemd sandboxing, a local Qwen model, Claude CLI · **Status:** running
 
@@ -196,6 +198,84 @@ Two rounds, 43 findings, one reproduced P0, one of the coding agent's own
 verdicts overturned — and nothing accepted or rejected without reading the
 code.
 
+## Second iteration: a tracker that knows what it is tracking
+
+The first version treated every pattern as a list of rows. A sock is worked
+twice, a sweater is seamed from pieces, and a mosaic blanket is one colour per
+row. The next round made those differences data, then put an assistant on
+every tracker page — and kept every write behind the same kind of boundary as
+publishing.
+
+**Pattern types as data, checks as code.** Each pattern names a profile:
+craft (knit, crochet), project type (sock, garment) and, later, technique. A
+profile is a read-only file that sets display hints, importer guidance and
+sourced reference notes, and *switches on* checks from a fixed library written
+in code. It cannot define new logic. A sock profile turns on "the gusset
+decreases return to the count before the heel"; a garment profile turns on
+"every piece is joined by some seaming step". Checks report the row and the
+expected and actual numbers; they warn and never block publishing. Only
+structural errors block.
+
+A part can now be worked several times. Copy *k* of row *r* is tracked as
+`r#k`, and copy 1 keeps the bare id, so every existing progress file stayed
+valid without a migration. The page and the server share one rule for working
+order — sock 1 from cuff to toe, then sock 2 — and a test asserts that they
+agree. The old format still renders unchanged: the five live patterns were
+rendered by the old and new code side by side at every size, 19 renders, and
+compared row by row.
+
+**An assistant that reads the pattern at your size.** The page's
+size-resolution rule was ported to the server so the assistant sees the same
+numbers you do. Testing it against the real local model found two errors,
+and neither was a prompt problem. The "next step" handed to the
+model still listed every size (`100 (100, 108, 116)`), and the model took the
+first number. It also added up a part's rows itself and got 61 where the
+pattern has 56. The fix was to hand the model resolved facts, not notation,
+and to tell it to quote counts rather than compute them.
+
+**Edits the assistant can propose but never make.** The assistant runs in a
+process that cannot write files. When asked to fix a step, it builds a
+proposed edit (clarify, rewrite, or insert a step) and runs the same pure
+review function the server uses, in memory. The page shows a review card with
+the sizes the edit lands in, the stitch counts around an inserted step, any
+new warnings, and any change to a total the designer printed. Only a tap
+sends it to the tracker service, which already owns the pattern files and
+treats the edit as untrusted:
+
+```python
+with LOCK:
+    cur = pattern_file.read_bytes()
+    if body["base"] != sha256(cur):           # reviewed against another version
+        return self._json(409, ...)
+    rev = edits.review(pattern, op, size, done)   # never trust the card
+    if not rev["ok"] or (rev["new_warnings"] and not body.get("ack")):
+        return self._json(400, ...)
+    keep_version(cur); write_new(apply(pattern, op))   # previous file kept
+```
+
+Undo puts back any earlier version and is itself undoable. It is refused if
+the old version lacks a step that progress has ticked, noted or counted, and
+the refusal names those steps — so progress can never point at a step that
+does not exist.
+
+**Where instructions were not enough.** One design rule said the tracker's
+assistant should answer technique questions only from sourced notes and,
+failing that, give no steps. The local model broke that rule in two of four
+runs: it said the notes did not cover Kitchener stitch, then explained it
+anyway. More prompt wording did not fix it. The operator chose clearly
+labelled general knowledge instead. The lesson matches the rest of the
+system: what must hold is enforced by what a process can reach, and a prompt
+reduces risk without guaranteeing anything.
+
+**Closing the loop.** Chats are now saved by the tracker service, never by
+the assistant, with 👍/👎 and an optional reason on every reply. A review page
+counts plain signals without a model: thumbs-down replies, failed tools, times
+it gave up, gaps in the notes, questions asked twice, and proposed edits never
+applied. An on-demand pass on the local model groups those into themes with
+suggested fixes. Every piece of evidence it cites must be an id that exists in
+the log, or the theme is dropped. The review pass never sends chats to a cloud
+model.
+
 ## Outcome
 
 - Live on five patterns across every device in the house; the service has no
@@ -205,13 +285,25 @@ code.
 - Every change after a pattern's first save is recoverable from History,
   including the restore itself.
 - A roadmap from the review, P0 to P3, each item with a check that fails if
-  the fix does not work.
+  the fix does not work. The P0 — a malformed file taking the index down —
+  shipped in the second iteration.
+- Pattern types, copies and type-specific checks with zero changes to
+  existing pattern or progress files. A real library sock pattern imported on
+  the local model with both socks as copies and RS/WS marked on the heel flap.
+- Pattern edits from the page or the assistant, each reviewed, versioned and
+  undoable; the assistant still cannot write.
+- About 130 new value-asserting checks across three suites, plus browser runs
+  on throwaway copies of the service.
 
 **Honest limitations:** two-size patterns are not resolved; switching size
 keeps ticks by step id rather than remapping them; the first save on a new
 pattern is not yet a restore point; drafted trackers are only as right as the
 human preview that publishes them; and there is no authentication beyond
-membership of the private network.
+membership of the private network. From the second iteration: steps cannot
+be deleted; another open device sees a pattern edit only after a reload;
+expert notes ship only where a primary source exists, so most construction
+advice is still the model's general knowledge, labelled as such; charts and
+colourwork are designed but not built.
 
 ## Retrospective
 
@@ -219,4 +311,12 @@ The most valuable lines in the review were the ones that broke sentences the
 coding agent had written with confidence — once in the architecture doc, once
 in its reply to the reviewer. Writing the architecture down in falsifiable terms — "a bad file
 never takes the site down" — is what let a second model, and then a
-two-line reproduction, prove it wrong. The next iteration starts there.
+two-line reproduction, prove it wrong. The second iteration started there and
+fixed that P0 first.
+
+The second iteration's lesson was the same one from the other side. Each
+model failure that mattered — the unresolved size list, the miscounted rows,
+the ignored "give no steps" rule — was caught by running the real model
+against real data, not by reading the prompt. The fixes that held changed what
+the model is given or what it can reach. The one rule that could only be held
+by instruction was dropped rather than trusted.
